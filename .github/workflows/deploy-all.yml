@@ -1,3 +1,4 @@
+
 name: Deploy Heimdall
 
 on:
@@ -6,66 +7,100 @@ on:
       - main
   workflow_dispatch:
 
-# Prevent two deploys from stepping on each other.
+# Prevent concurrent deployments from interfering with each other.
 concurrency:
   group: deploy-heimdall
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
-      # The instance has no Elastic IP, so resolve its current public IP every run.
+      # 1. Resolve the current public IP of the EC2 instance.
       - name: Resolve EC2 public IP
         id: ec2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ap-south-1
+        shell: bash
         run: |
+          set -euo pipefail
+
           IP=$(aws ec2 describe-instances \
-            --filters "Name=tag:Name,Values=heimdall-al2023" "Name=instance-state-name,Values=running" \
+            --filters \
+              "Name=tag:Name,Values=heimdall-internal" \
+              "Name=instance-state-name,Values=running" \
             --query "Reservations[0].Instances[0].PublicIpAddress" \
             --output text)
-          if [ -z "$IP" ] || [ "$IP" = "None" ]; then
-            echo "No running heimdall-internal instance found in ap-south-1"
+
+          if [[ -z "$IP" || "$IP" == "None" ]]; then
+            echo "::error::No running heimdall-internal instance with a public IP was found in ap-south-1."
+            echo "Verify the EC2 Name tag, instance state, AWS region, and AWS credentials."
             exit 1
           fi
+
+          echo "Resolved EC2 public IP: $IP"
           echo "ip=$IP" >> "$GITHUB_OUTPUT"
 
-      # One-time host tooling, idempotent on later runs. Runs in its own SSH
-      # session so the docker group membership applies to the deploy step.
+      # 2. Install host prerequisites.
       - name: Install host prerequisites
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ steps.ec2.outputs.ip }}
           username: ${{ secrets.EXC_USER }}
           key: ${{ secrets.EXC_SSH_KEY }}
+          command_timeout: 15m
           script: |
-            set -euo pipefail
+            set -eu
 
-            # t3.micro has 1GB RAM - add swap so npm/tsc/docker builds don't OOM
+            # Add swap to help builds on the 1 GB RAM t3.micro.
             if ! sudo swapon --show | grep -q .; then
-              sudo fallocate -l 2G /swapfile
-              sudo chmod 600 /swapfile
-              sudo mkswap /swapfile
+              if [ ! -f /swapfile ]; then
+                sudo fallocate -l 2G /swapfile
+                sudo chmod 600 /swapfile
+                sudo mkswap /swapfile
+              fi
+
               sudo swapon /swapfile
-              echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+
+              if ! grep -qE '^/swapfile[[:space:]]' /etc/fstab; then
+                echo '/swapfile none swap sw 0 0' |
+                  sudo tee -a /etc/fstab >/dev/null
+              fi
             fi
 
-            # AL2023 ships curl-minimal and gnupg2-minimal; full curl conflicts with
-            # curl-minimal, and Doppler needs gpg from the full gnupg2 package.
-            # --allowerasing lets dnf replace gnupg2-minimal with gnupg2.
-            sudo dnf install -y --allowerasing git ca-certificates docker gnupg2 nodejs20 nodejs20-npm
+            # Install Git, Docker, Node.js, npm and GPG.
+            sudo dnf install -y --allowerasing \
+              git ca-certificates docker gnupg2 nodejs20 nodejs20-npm
 
-            command -v pm2 >/dev/null || sudo npm install -g pm2
-            command -v doppler >/dev/null || curl -Ls --tlsv1.2 --proto "=https" --retry 3 https://cli.doppler.com/install.sh | sudo sh
+            # Install PM2 if it is not already installed.
+            if ! command -v pm2 >/dev/null 2>&1; then
+              sudo npm install -g pm2
+            fi
 
+            # Install Doppler CLI if missing.
+            if ! command -v doppler >/dev/null 2>&1; then
+              curl -Ls --tlsv1.2 --proto '=https' --retry 3 \
+                https://cli.doppler.com/install.sh | sudo sh
+            fi
+
+            # Enable Docker and allow the SSH user to run Docker.
             sudo systemctl enable --now docker
             sudo usermod -aG docker "$USER"
-            sudo env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$USER" --hp "$HOME" || true
 
+            # Configure PM2 to start on reboot.
+            sudo env PATH="$PATH:/usr/bin" \
+              pm2 startup systemd -u "$USER" --hp "$HOME" || true
+
+            echo "Host prerequisites are ready."
+
+      # 3. Fetch the latest code, install dependencies, build and deploy.
       - name: Deploy services
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -75,23 +110,45 @@ jobs:
           command_timeout: 40m
           envs: DOPPLER_TOKEN_ALERT,DOPPLER_TOKEN_DISPATCH,DOPPLER_TOKEN_WORKER,DOPPLER_TOKEN_SCALE_WORKER
           script: |
-            set -euo pipefail
+            set -eu
 
             REPO_DIR="$HOME/heimdall"
             REPO_URL="https://github.com/shivdutt-B/heimdall.git"
 
-            # 1. Fetch the code
+            # Verify required deployment tools.
+            for cmd in git node npm pm2 doppler docker; do
+              if ! command -v "$cmd" >/dev/null 2>&1; then
+                echo "ERROR: Required command not found: $cmd"
+                exit 1
+              fi
+            done
+
+            # Verify all four Doppler tokens are available.
+            for var in \
+              DOPPLER_TOKEN_ALERT \
+              DOPPLER_TOKEN_DISPATCH \
+              DOPPLER_TOKEN_WORKER \
+              DOPPLER_TOKEN_SCALE_WORKER; do
+              eval 'value=${'"$var"'-}'
+              if [ -z "$value" ]; then
+                echo "ERROR: Required deployment token is missing: $var"
+                exit 1
+              fi
+            done
+
+            # Fetch the repository.
             if [ ! -d "$REPO_DIR/.git" ]; then
               rm -rf "$REPO_DIR"
               git clone "$REPO_URL" "$REPO_DIR"
             fi
+
             cd "$REPO_DIR"
             git remote set-url origin "$REPO_URL"
-            git fetch origin
+            git fetch origin main
             git reset --hard origin/main
             git clean -fd
 
-            # 2. Keep only the four services, remove everything else
+            # Keep only the four deployed service directories.
             find "$REPO_DIR" -mindepth 1 -maxdepth 1 \
               ! -name .git \
               ! -name alert-service \
@@ -100,19 +157,30 @@ jobs:
               ! -name worker-service \
               -exec rm -rf {} +
 
-            # Shared deploy helper: Doppler secrets -> install -> build -> PM2
+            # Shared deployment helper for Node.js services.
             deploy_service() {
-              local dir="$1" name="$2" token="$3"
+              dir="$1"
+              name="$2"
+              token="$3"
 
               echo "--- Deploying $name ---"
+
               cd "$REPO_DIR/$dir"
 
-              DOPPLER_TOKEN="$token" doppler secrets download --no-file --format env > .env
+              if [ ! -f package.json ]; then
+                echo "ERROR: package.json not found in $dir"
+                exit 1
+              fi
 
+              # Download service-specific environment variables.
+              DOPPLER_TOKEN="$token" \
+                doppler secrets download --no-file --format env > .env
+
+              # Install dependencies and compile the application.
               npm ci --prefer-offline --no-audit --no-fund
               npm run build
 
-              # PM2 auto-restarts a crashed process by default
+              # Start or restart the PM2 process.
               if pm2 describe "$name" >/dev/null 2>&1; then
                 pm2 restart "$name" --update-env
               else
@@ -120,26 +188,46 @@ jobs:
               fi
             }
 
-            # 3 + 4. Doppler secrets for alert-service, then start it
-            deploy_service "alert-service" "alert-service" "$DOPPLER_TOKEN_ALERT"
+            # Deploy alert-service.
+            deploy_service \
+              "alert-service" \
+              "alert-service" \
+              "$DOPPLER_TOKEN_ALERT"
 
-            # 5. dispatch-service
-            deploy_service "dispatch-service" "dispatch-service" "$DOPPLER_TOKEN_DISPATCH"
+            # Deploy dispatch-service.
+            deploy_service \
+              "dispatch-service" \
+              "dispatch-service" \
+              "$DOPPLER_TOKEN_DISPATCH"
 
-            # 6. Build the worker image only, do not run a container
+            # Build the worker image without running a container.
             echo "--- Building worker image ---"
             cd "$REPO_DIR/worker-service"
-            DOPPLER_TOKEN="$DOPPLER_TOKEN_WORKER" doppler secrets download --no-file --format env > .env
+
+            if [ ! -f Dockerfile ]; then
+              echo "ERROR: Dockerfile not found in worker-service"
+              exit 1
+            fi
+
+            DOPPLER_TOKEN="$DOPPLER_TOKEN_WORKER" \
+              doppler secrets download --no-file --format env > .env
+
             docker build -t heimdall-worker:latest .
 
-            # 7. scale-worker-service (uses the image built above)
-            deploy_service "scale-worker-service" "scale-worker-service" "$DOPPLER_TOKEN_SCALE_WORKER"
+            # Deploy scale-worker-service.
+            deploy_service \
+              "scale-worker-service" \
+              "scale-worker-service" \
+              "$DOPPLER_TOKEN_SCALE_WORKER"
 
-            # Keep the 8GB root disk from filling up with old image layers
+            # Remove unused Docker image layers to save disk space.
             docker image prune -f
 
+            # Save PM2 process configuration for reboot recovery.
             pm2 save
             pm2 list
+
+            echo "All Heimdall deployment steps completed."
         env:
           DOPPLER_TOKEN_ALERT: ${{ secrets.DOPPLER_TOKEN_ALERT }}
           DOPPLER_TOKEN_DISPATCH: ${{ secrets.DOPPLER_TOKEN_DISPATCH }}
