@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useResetRecoilState } from 'recoil';
+import { useResetRecoilState, useSetRecoilState } from 'recoil';
 import axios from 'axios';
 import { authState } from '../store/auth';
 import { serversAtom, serverDetailsAtom, pingHistoryAtom, selectedDaysAtom } from '../store/serverAtoms';
@@ -10,7 +10,7 @@ const useDeleteAccount = () => {
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  const resetAuth = useResetRecoilState(authState);
+  const setAuth = useSetRecoilState(authState);
   const resetServers = useResetRecoilState(serversAtom);
   const resetServerDetails = useResetRecoilState(serverDetailsAtom);
   const resetPingHistory = useResetRecoilState(pingHistoryAtom);
@@ -31,7 +31,7 @@ const useDeleteAccount = () => {
       // Clear all local storage and state
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      resetAuth();
+      setAuth({ user: null, loading: false, error: null });
       resetServers();
       resetServerDetails();
       resetPingHistory();

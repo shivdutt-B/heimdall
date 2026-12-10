@@ -1,4 +1,4 @@
-import { useRecoilValue, useResetRecoilState } from "recoil";
+import { useRecoilValue, useResetRecoilState, useSetRecoilState } from "recoil";
 import { Link, useNavigate } from "react-router-dom";
 import { authState } from "../../store/auth";
 import { serversAtom, serverDetailsAtom, pingHistoryAtom, selectedDaysAtom } from "../../store/serverAtoms";
@@ -12,7 +12,7 @@ const NavBar: React.FC = () => {
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
   const navigate = useNavigate();
-  const resetAuth = useResetRecoilState(authState);
+  const setAuth = useSetRecoilState(authState);
   const resetServers = useResetRecoilState(serversAtom);
   const resetServerDetails = useResetRecoilState(serverDetailsAtom);
   const resetPingHistory = useResetRecoilState(pingHistoryAtom);
@@ -234,7 +234,7 @@ const NavBar: React.FC = () => {
                 onClick={() => {
                   localStorage.removeItem("token");
                   localStorage.removeItem("user");
-                  resetAuth();
+                  setAuth({ user: null, loading: false, error: null });
                   resetServers();
                   resetServerDetails();
                   resetPingHistory();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import {
   Area,
   AreaChart,
@@ -23,6 +23,13 @@ interface Props {
   hasServers?: boolean;
 }
 
+const DAY_OPTIONS = [
+  { label: "1D", days: 1 },
+  { label: "7D", days: 7 },
+  { label: "30D", days: 30 },
+  { label: "90D", days: 90 },
+];
+
 // interface ChartData {
 //   date: string;
 //   rss: number | null;
@@ -36,7 +43,6 @@ export const ChartAreaInteractive: React.FC<Props> = ({
   setSelectedDays,
   hasServers = true,
 }) => {
-  const [daysInput, setDaysInput] = useState(selectedDays.toString());
   // Ensure memory data is fetched and atoms are populated
   useMemoryHistory(serverId, selectedDays);
   // Use Recoil for memory data, loading, and error
@@ -44,10 +50,6 @@ export const ChartAreaInteractive: React.FC<Props> = ({
   const memoryData = useRecoilValue(memoryHistoryAtom)[key] || [];
   const loading = useRecoilValue(memoryHistoryLoadingAtom)[key] || false;
   // const error = useRecoilValue(memoryHistoryErrorAtom)[key] || null;
-
-  useEffect(() => {
-    setDaysInput(selectedDays.toString());
-  }, [selectedDays]);
 
   // Create chart data from memoryData
   const chartData = memoryData.map((item) => ({
@@ -78,29 +80,22 @@ export const ChartAreaInteractive: React.FC<Props> = ({
           </span>
         </div>
       </div>
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
-        <div className="flex items-center gap-2">
-          <span className="text-xs sm:text-sm font-normal text-white/60">Last</span>
-          <input
-            type="number"
-            min="1"
-            max="365"
-            value={daysInput}
-            onChange={(e) => setDaysInput(e.target.value)}
-            className="w-auto min-w-0 max-w-[60px] px-2 py-1 text-xs sm:text-sm font-medium text-white/90 bg-transparent rounded-[2px] border border-gray-700 focus:outline-none overflow-hidden text-ellipsis"
-          />
-          <span className="text-xs sm:text-sm font-normal text-white/60">Days</span>
+      <div className="flex items-center gap-1 rounded-[3px] border border-white/10 bg-black/20 p-1">
+        {DAY_OPTIONS.map(({ label, days }) => (
           <button
-            onClick={() => {
-              const days = parseInt(daysInput);
-              if (Number.isNaN(days)) return;
-              setSelectedDays(Math.min(Math.max(days, 1), 365));
-            }}
-            className="px-3 py-1 text-xs sm:text-sm font-normal text-white/90 bg-blue-500 rounded-[2px] transition-colors cursor-pointer"
+            key={days}
+            type="button"
+            onClick={() => setSelectedDays(days)}
+            aria-pressed={selectedDays === days}
+            className={`px-2.5 py-1 text-xs font-medium rounded-[2px] transition-colors cursor-pointer ${
+              selectedDays === days
+                ? "bg-blue-500 text-white"
+                : "text-white/60 hover:text-white hover:bg-white/10"
+            }`}
           >
-            Go
+            {label}
           </button>
-        </div>
+        ))}
       </div>
     </div>
   );

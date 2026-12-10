@@ -1,5 +1,7 @@
-const jwt = require("jsonwebtoken");
+const { jwtVerify } = require("jose");
 const prisma = require("../utils/prisma");
+
+const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET);
 
 /**
  * Authentication middleware to verify JWT tokens
@@ -12,7 +14,7 @@ const authMiddleware = async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET, {
+    decoded = await jwtVerify(token, JWT_SECRET, {
       algorithms: ["HS256"],
     });
   } catch (err) {
@@ -21,7 +23,7 @@ const authMiddleware = async (req, res, next) => {
 
   try {
     const user = await prisma.user.findUnique({
-      where: { id: decoded.userId },
+      where: { id: decoded.payload.userId },
       select: { id: true, email: true, name: true },
     });
 

@@ -41,28 +41,9 @@ exports.getServerById = async (req, res) => {
       return res.status(404).json({ message: "Server not found" });
     }
 
-    // Get ping statistics
-    const pingStats = await prisma.pingHistory.groupBy({
-      by: ["status"],
-      where: {
-        serverId: req.params.id,
-      },
-      _count: {
-        status: true,
-      },
-    });
+    const { totalPings, successfulPings, failedPings } = server;
 
-    // Calculate total pings and successful/failed counts
-    const totalPings = pingStats.reduce(
-      (acc, curr) => acc + curr._count.status,
-      0,
-    );
-    const successfulPings =
-      pingStats.find((p) => p.status === true)?._count.status || 0;
-    const failedPings =
-      pingStats.find((p) => p.status === false)?._count.status || 0;
-
-    // Add stats to response
+    // Add denormalized ping stats to response
     const response = {
       ...server,
       pingStats: {
@@ -72,7 +53,7 @@ exports.getServerById = async (req, res) => {
         successRate:
           totalPings > 0
             ? ((successfulPings / totalPings) * 100).toFixed(1)
-            : 0,
+            : "0",
       },
     };
 

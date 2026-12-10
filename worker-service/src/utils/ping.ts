@@ -62,7 +62,9 @@ export async function handlePing(job: Job<PingJob>) {
                     consecutiveFailures: 0, // Reset failures on success
                     lastPingedAt: new Date(),
                     nextPingAt: new Date(Date.now() + server.pingInterval * 1000),
-                    lastImmediateAlertAt: null // Reset immediate alert flag on recovery
+                    lastImmediateAlertAt: null, // Reset immediate alert flag on recovery
+                    totalPings: { increment: 1 },
+                    successfulPings: { increment: 1 }
                 }
             }),
 
@@ -128,7 +130,9 @@ export async function handlePing(job: Job<PingJob>) {
                         increment: 1
                     },
                     lastPingedAt: new Date(),
-                    nextPingAt: new Date(Date.now() + currentServer.pingInterval * 1000)
+                    nextPingAt: new Date(Date.now() + currentServer.pingInterval * 1000),
+                    totalPings: { increment: 1 },
+                    failedPings: { increment: 1 }
                 }
             });
 
