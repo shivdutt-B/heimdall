@@ -9,7 +9,7 @@ const { OAuth2Client } = require("google-auth-library");
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync("dummy-password", 10);
 const VERIFICATION_CODE_EXPIRY = 10 * 60 * 1000; // 10 minutes
 
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const googleClient = new OAuth2Client(process.env.G_CLIENT_ID);
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET);
 
@@ -172,7 +172,7 @@ exports.googleAuth = async (req, res) => {
   try {
     const ticket = await googleClient.verifyIdToken({
       idToken: credential,
-      audience: process.env.GOOGLE_CLIENT_ID,
+      audience: process.env.G_CLIENT_ID,
     });
     const payload = ticket.getPayload();
     if (!payload || !payload.email || !payload.sub) {
