@@ -1,11 +1,10 @@
-import * as dotenv from 'dotenv';
+import 'dotenv/config';
 import { prisma } from './utils/db';
 import { worker } from './utils/worker';
 
-dotenv.config()
-
 // Enhanced process termination handling
 async function gracefulShutdown(signal: string) {
+    console.log(`Received ${signal}, shutting down...`);
     try {
         await worker.close();
         await prisma.$disconnect();

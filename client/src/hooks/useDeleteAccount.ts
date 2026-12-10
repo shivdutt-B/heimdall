@@ -30,6 +30,7 @@ const useDeleteAccount = () => {
 
       // Clear all local storage and state
       localStorage.removeItem('token');
+      localStorage.removeItem('user');
       resetAuth();
       resetServers();
       resetServerDetails();

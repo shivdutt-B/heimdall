@@ -19,7 +19,7 @@ export const pingQueue = new Queue<PingJob>('ping-queue', {
             count: 0                   // Remove successful jobs immediately
         },
         removeOnFail: {
-            count: 0                   // Remove failed jobs only after all attempts
+            count: 0                   // Remove failed jobs immediately
         }
     }
 });

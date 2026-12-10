@@ -34,7 +34,7 @@ model Server {
   lastImmediateAlertAt DateTime?     @map("last_immediate_alert_at")
   user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   pingHistory         PingHistory[]
-  memoryHistory       MemoryHistory[] 
+  memoryHistory       MemoryHistory[]
   failureThreshold    Int           @default(3) @map("failure_threshold") // min 1, max 10
   consecutiveFailures Int           @default(0) @map("consecutive_failures")
   alert               Alert?
@@ -52,16 +52,6 @@ model PingHistory {
   server       Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
 
   @@map("ping_history")
-}
-
-model VerificationCode {
-  id        String   @id @default(uuid())
-  email     String
-  code      String
-  expiresAt DateTime @map("expires_at")
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@map("verification_codes")
 }
 
 model Alert {
@@ -89,4 +79,14 @@ model MemoryHistory {
   server       Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
 
   @@map("memory_history")
+}
+
+model GlobalStats {
+  id           Int      @id @default(1)
+  totalPings   BigInt   @default(0) @map("total_pings")
+  firstPingAt  DateTime? @map("first_ping_at")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("global_stats")
 }

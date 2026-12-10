@@ -2,17 +2,12 @@ import React from "react";
 import { motion } from "framer-motion";
 import { ServerStatsCardsSkeleton } from "../../skeletons/dashboard/ServerStatsCardsSkeleton";
 
-interface ServerStats {
+export interface ServerStats {
   serverName: string;
   totalPings: number;
   successfulPings: number;
   failedPings: number;
   uptime: number;
-  memoryUsage: {
-    used: number;
-    total: number;
-    percentage: number;
-  };
 }
 
 interface ServerStatsCardsProps {

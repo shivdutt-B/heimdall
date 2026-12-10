@@ -7,27 +7,13 @@ import { useServerData } from "../hooks/useServerData";
 import { SectionCards } from "../components/dashboard/SectionCards";
 import { DataTable } from "../components/dashboard/DataTable";
 import { ChartAreaInteractive } from "../components/dashboard/ChartAreaInteractive";
-import { ServerStatsCards } from "../components/dashboard/ServerStatsCards";
-
-interface ServerStats {
-  serverName: string;
-  totalPings: number;
-  successfulPings: number;
-  failedPings: number;
-  uptime: number;
-  memoryUsage: {
-    used: number;
-    total: number;
-    percentage: number;
-  };
-}
+import { ServerStatsCards, type ServerStats } from "../components/dashboard/ServerStatsCards";
 
 const DashboardPage: React.FC = () => {
   const [selectedServer, setSelectedServer] = useState<string | null>(null);
   const [selectedDays, setSelectedDays] =
     useRecoilState(selectedDaysAtom);
 
-  const [statusFilter] = useState<"all" | "success" | "fail">("all");
   const [page, setPage] = useState(1);
 
   const {
@@ -58,7 +44,7 @@ const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [selectedServerId, selectedDays, statusFilter]);
+  }, [selectedServerId, selectedDays]);
 
   const calculateServerStats = (
     serverName: string
@@ -75,11 +61,6 @@ const DashboardPage: React.FC = () => {
       successfulPings: pingStats.successful,
       failedPings: pingStats.failed,
       uptime: parseFloat(pingStats.successRate),
-      memoryUsage: {
-        used: 0,
-        total: 0,
-        percentage: 0,
-      },
     };
   };
 
@@ -152,7 +133,6 @@ const DashboardPage: React.FC = () => {
             <DataTable
               className=""
               serverId={selectedServerId}
-              statusFilter={statusFilter}
               pings={pings}
               loading={pingsLoading}
               hasServers={hasServers}

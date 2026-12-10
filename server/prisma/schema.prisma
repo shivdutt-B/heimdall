@@ -54,16 +54,6 @@ model PingHistory {
   @@map("ping_history")
 }
 
-model VerificationCode {
-  id        String   @id @default(uuid())
-  email     String
-  code      String
-  expiresAt DateTime @map("expires_at")
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@map("verification_codes")
-}
-
 model Alert {
   id          String   @id @default(uuid())
   serverId    String   @unique @map("server_id")

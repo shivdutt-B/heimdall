@@ -1,26 +1,28 @@
 import { getQueueMetrics } from './queue';
-import { 
-    listRunningWorkers, 
-    isWorkerRunning, 
-    startWorker, 
-    stopWorker 
+import {
+    listRunningWorkers,
+    isWorkerRunning,
+    startWorker,
+    stopWorker,
+    cleanupStoppedWorkers
 } from './docker';
-import * as dotenv from 'dotenv';
-
-// Load environment variables
-dotenv.config();
-dotenv.config({ path: '.env.worker-service' });
 
 const {
     MIN_WORKERS = '1',
     MAX_WORKERS = '5',
-    JOBS_PER_WORKER = '20'
+    JOBS_PER_WORKER = '20',
+    SCALE_COOLDOWN = '60000'
 } = process.env;
 
 export let lastScaleTime = 0;
 
 export const scaleWorkers = async () => {
     const now = Date.now();
+
+    // Cooldown: skip if a scale change happened within the cooldown window
+    if (now - lastScaleTime < parseInt(SCALE_COOLDOWN)) return;
+
+    await cleanupStoppedWorkers();
 
     const pending = await getQueueMetrics();
     const workers = await listRunningWorkers();
@@ -50,12 +52,9 @@ export const scaleWorkers = async () => {
         }
     }
 
-    if (started > 0) {
-        console.log(`[${new Date().toISOString()}] Started ${started} container(s).`);
+    if (started > 0 || stopped > 0) {
+        lastScaleTime = now;
+        if (started > 0) console.log(`[${new Date().toISOString()}] Started ${started} container(s).`);
+        if (stopped > 0) console.log(`[${new Date().toISOString()}] Stopped ${stopped} container(s).`);
     }
-    if (stopped > 0) {
-        console.log(`[${new Date().toISOString()}] Stopped ${stopped} container(s).`);
-    }
-
-    lastScaleTime = now;
 };

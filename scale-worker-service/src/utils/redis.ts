@@ -1,9 +1,3 @@
-import * as dotenv from 'dotenv';
-
-// Load environment variables
-dotenv.config();
-dotenv.config({ path: '.env.worker-service' });
-
 const {
     REDIS_HOST = 'localhost',
     REDIS_PORT = '6379',

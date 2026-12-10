@@ -70,7 +70,6 @@ exports.register = async (req, res) => {
  */
 exports.login = async (req, res) => {
   const errors = validationResult(req);
-  console.log("Login request body:", JSON.stringify(errors));
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
   }

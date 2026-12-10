@@ -1,9 +1,9 @@
+require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
 const prisma = require("./utils/prisma");
-
-require("dotenv").config();
 const heimdall = require('heimdall-nodejs-sdk');
 
 // Import routes
@@ -46,7 +46,7 @@ const server = app.listen(PORT, async () => {
 });
 
 // Handle shutdown gracefully
-process.on("SIGINT", async () => {
+const shutdown = async () => {
   console.log("Shutting down server...");
 
   // Disconnect from Prisma
@@ -58,6 +58,9 @@ process.on("SIGINT", async () => {
     console.log("Server closed");
     process.exit(0);
   });
-});
+};
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 module.exports = app;

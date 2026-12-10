@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRecoilValue } from "recoil";
-import { serversAtom } from "../../store/serverAtoms";
+import { serversAtom, type ServerBasic } from "../../store/serverAtoms";
 import { format } from "date-fns";
 import { SectionCardsSkeleton } from "../../skeletons/dashboard/SectionCardsSkeleton";
 import { useServers } from "../../hooks/useServers";
@@ -25,6 +25,225 @@ interface SectionCardsProps {
   hasServers?: boolean;
 }
 
+interface AddServerInput {
+  name: string;
+  url: string;
+  pingInterval: number;
+  failureThreshold: number;
+}
+
+interface AddServerDialogProps {
+  open: boolean;
+  onClose: () => void;
+  addServer: (
+    data: AddServerInput,
+  ) => Promise<{ success: boolean; error?: string }>;
+  refetchServers: () => Promise<void>;
+}
+
+const AddServerDialog: React.FC<AddServerDialogProps> = ({
+  open,
+  onClose,
+  addServer,
+  refetchServers,
+}) => {
+  const [form, setForm] = useState<AddServerInput>({
+    name: "",
+    url: "",
+    pingInterval: 300,
+    failureThreshold: 3,
+  });
+  const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (formError) {
+      const timer = setTimeout(() => setFormError(""), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [formError]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+    setIsSubmitting(true);
+    const result = await addServer(form);
+    if (result.success) {
+      setForm({ name: "", url: "", pingInterval: 300, failureThreshold: 3 });
+      onClose();
+      refetchServers();
+    } else {
+      setFormError(result.error || "Failed to add server. Please try again.");
+    }
+    setIsSubmitting(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 shadow-lg rounded-sm min-h-[400px] backdrop-blur-sm">
+      <form
+        onSubmit={handleSubmit}
+        className="bg-bg-dark p-6 border border-gray-700 shadow-lg rounded-[4px] min-h-[400px] w-full max-w-md"
+      >
+        <div className="mb-4">
+          <h2 className="text-xl font-semibold bg-clip-text text-transparent text-white">
+            Add New Server
+          </h2>
+          <p className="text-sm text-white/60">
+            Enter the details to add a new server to your dashboard
+          </p>
+        </div>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label
+              className="text-sm font-sm text-white"
+              htmlFor="server-name"
+            >
+              Server Name
+            </label>
+            <input
+              id="server-name"
+              type="text"
+              className="w-full p-2 bg-transparent border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm"
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="My Server"
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-sm text-white" htmlFor="server-url">
+              URL
+            </label>
+            <input
+              id="server-url"
+              type="url"
+              className="w-full p-2 bg-transparent border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm"
+              value={form.url}
+              onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
+              placeholder="https://example.com"
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <label
+              className="text-sm font-sm text-white"
+              htmlFor="ping-interval"
+            >
+              Ping Interval (seconds)
+              <span className="text-xs ml-1 text-gray-400">
+                (Minimum: 5 minutes / 300 seconds)
+              </span>
+            </label>
+            <input
+              id="ping-interval"
+              type="number"
+              min={300}
+              onKeyDown={(e) => {
+                if (e.key === "-" || e.key === "e") {
+                  e.preventDefault();
+                }
+              }}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, pingInterval: Number(e.target.value) }));
+              }}
+              onBlur={(e) => {
+                const value = Number(e.target.value);
+                if (Number.isNaN(value) || value < 300) {
+                  setForm((f) => ({ ...f, pingInterval: 300 }));
+                }
+              }}
+              className="w-full p-2 bg-transparent border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm"
+              value={form.pingInterval}
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <label
+              className="text-sm font-sm text-white flex items-center gap-1"
+              htmlFor="failure-threshold"
+            >
+              Failure Threshold
+              <div className="relative group cursor-pointer mb-1">
+                <span className="text-white font-bold border-[1px] py-[1px] px-[6px] rounded-full text-[10px]">
+                  !
+                </span>
+                <div className="absolute z-10 hidden group-hover:block w-56 p-2 bg-gray-800 text-white text-xs rounded shadow-lg top-full left-1/2 -translate-x-1/2 mt-1">
+                  Alerts you after this many consecutive server failures.
+                </div>
+              </div>
+            </label>
+            <select
+              id="failure-threshold"
+              className="w-full p-2 border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm bg-bg-dark"
+              value={form.failureThreshold}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  failureThreshold: Number(e.target.value),
+                }))
+              }
+              required
+            >
+              {[...Array(10)].map((_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          </div>
+          {formError && (
+            <div className="mt-3 p-2 bg-red-900/50 border border-red-500/50 text-red-200 rounded-sm text-sm">
+              {formError}
+            </div>
+          )}
+          <div className="flex justify-center gap-2 mt-6">
+            <button
+              type="button"
+              className="px-4 py-2 bg-white cursor-pointer text-black rounded-[2px] text-[15px] font-semibold"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-emerald-500 text-black font-medium rounded-[2px] hover:bg-emerald-600 transition-colors transform duration-200 text-sm cursor-pointer flex items-center justify-center gap-2 "
+              disabled={isSubmitting}
+            >
+              {isSubmitting && (
+                <svg
+                  className="animate-spin h-5 w-5 text-black"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    className="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                  ></circle>
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                  ></path>
+                </svg>
+              )}
+              <span className="font-semibold">
+                {isSubmitting ? "Adding..." : "Add Server"}
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+};
+
 export const SectionCards: React.FC<SectionCardsProps> = ({
   onServerSelect,
   selectedServer: externalSelectedServer,
@@ -36,15 +255,6 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const servers = useRecoilValue(serversAtom);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  // Initialize forms with 300 seconds (5 minutes) as default
-  const [form, setForm] = useState({
-    name: "",
-    url: "",
-    pingInterval: 300,
-    failureThreshold: 3,
-  });
-  const [formError, setFormError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [serverToDelete, setServerToDelete] = useState<Server | null>(null);
   const { refetchServers, addServer, deleteServer, modifyServer } =
@@ -88,13 +298,6 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
     setIsModifying(false);
   };
 
-  // Automatically clear error after 5 seconds
-  useEffect(() => {
-    if (formError) {
-      const timer = setTimeout(() => setFormError(""), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [formError]);
   // Automatically clear delete error after 3 seconds
   useEffect(() => {
     if (deleteError) {
@@ -144,13 +347,7 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
     }
   }, [servers, selectedCard, externalSelectedServer, onServerSelect]);
 
-  // Show skeleton during loading
-  if (loading) {
-    return <SectionCardsSkeleton />;
-  }
-
-  // Helper to map ServerBasic to Server (for CarouselItem)
-  function mapServerBasicToServer(server: any): Server {
+  function mapServerBasicToServer(server: ServerBasic): Server {
     return {
       id: server.id,
       name: server.name,
@@ -158,7 +355,7 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
       isActive: server.isActive,
       lastPingedAt: server.lastPingedAt,
       pingInterval: server.pingInterval,
-      failureThreshold: server.failureThreshold ?? 3, // fallback if missing
+      failureThreshold: server.failureThreshold,
     };
   }
 
@@ -170,243 +367,21 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
     })),
   ];
 
-  // If there are no servers, show only the add new card with a message
-  if (!hasServers) {
-    return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        <div
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setIsDialogOpen(true);
-          }}
-          className="relative flex flex-col items-center justify-center p-6 rounded-lg border border-dashed border-gray-700 bg-black/20 cursor-pointer hover:border-gray-600 transition-colors group"
-        >
-          <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-purple-500/5 to-blue-500/5 rounded-lg opacity-50 group-hover:opacity-75 transition-opacity" />
-          <div className="relative flex flex-col items-center gap-2">
-            <div className="p-2 rounded-full bg-white/5 group-hover:bg-white/10 transition-colors">
-              <svg
-                className="w-6 h-6 text-gray-400 group-hover:text-gray-300"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
-            </div>
-            <span className="text-sm font-medium text-gray-400 group-hover:text-gray-300">
-              Add your first server
-            </span>
-            <p className="text-xs text-center text-gray-500 group-hover:text-gray-400">
-              Get started by adding a server to monitor
-            </p>
-          </div>
-        </div>
-
-        {/* Make sure the dialog is rendered even in empty state */}
-        {isDialogOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 border border-gray-700 shadow-lg rounded-sm min-h-[400px] backdrop-blur-sm">
-            <div className="bg-bg-panel rounded-lg p-0 w-full max-w-md shadow-lg">
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setFormError("");
-                  setIsSubmitting(true);
-                  const result = await addServer(form);
-                  if (result.success) {
-                    setIsDialogOpen(false);
-                    setForm({
-                      name: "",
-                      url: "",
-                      pingInterval: 60,
-                      failureThreshold: 3,
-                    });
-                    refetchServers();
-                    setIsSubmitting(false);
-                  } else {
-                    setFormError(
-                      result.error || "Failed to add server. Please try again.",
-                    );
-                    setIsSubmitting(false);
-                  }
-                }}
-                className="bg-bg-panel p-6 border border-red-700 shadow-lg rounded-[4px] min-h-[400px]"
-              >
-                <div className="mb-4">
-                  <h2 className="text-xl font-semibold bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
-                    Add New Server
-                  </h2>
-                  <p className="text-sm text-white/60">
-                    Enter the details to add a new server to your dashboard
-                  </p>
-                </div>
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label
-                      className="text-sm font-sm text-white"
-                      htmlFor="server-name"
-                    >
-                      Server Name
-                    </label>
-                    <input
-                      id="server-name"
-                      type="text"
-                      className="w-full p-2 bg-transparent border border-gray-700 rounded-sm focus:outline-none focus:ring-1 focus:ring-white/30 transition-all duration-300 hover:border-gray-500 text-white text-sm"
-                      value={form.name}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, name: e.target.value }))
-                      }
-                      placeholder="My Server"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label
-                      className="text-sm font-sm text-white"
-                      htmlFor="server-url"
-                    >
-                      URL
-                    </label>
-                    <input
-                      id="server-url"
-                      type="url"
-                      className="w-full p-2 bg-transparent border border-gray-700 rounded-sm focus:outline-none focus:ring-1 focus:ring-white/30 transition-all duration-300 hover:border-gray-500 text-white text-sm"
-                      value={form.url}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, url: e.target.value }))
-                      }
-                      placeholder="https://example.com"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label
-                      className="text-sm font-sm text-white"
-                      htmlFor="ping-interval"
-                    >
-                      Ping Interval (seconds)
-                      <span className="text-xs ml-1 text-gray-400">
-                        (Minimum: 5 minutes / 300 seconds)
-                      </span>
-                    </label>
-                    <input
-                      id="ping-interval"
-                      type="number"
-                      min={300}
-                      onKeyDown={(e) => {
-                        // Prevent typing negative numbers
-                        if (e.key === "-" || e.key === "e") {
-                          e.preventDefault();
-                        }
-                      }}
-                      onChange={(e) => {
-                        const value = Number(e.target.value);
-                        setForm((f) => ({
-                          ...f,
-                          pingInterval: value < 300 ? 300 : value,
-                        }));
-                      }}
-                      className="w-full p-2 bg-transparent border border-gray-700 rounded-sm focus:outline-none focus:ring-1 focus:ring-white/30 transition-all duration-300 hover:border-gray-500 text-white text-sm"
-                      value={form.pingInterval}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label
-                      className="text-sm font-sm text-white flex items-center gap-1"
-                      htmlFor="failure-threshold"
-                    >
-                      Failure Threshold
-                      <div className="relative group cursor-pointer mb-1">
-                        <span className="text-white font-bold border-[1px] py-[1px] px-[6px] rounded-full text-[10px]">
-                          !
-                        </span>
-                        <div className="absolute z-10 hidden group-hover:block w-56 p-2 bg-gray-800 text-white text-xs rounded shadow-lg top-full left-1/2 -translate-x-1/2 mt-1">
-                          Alerts you after this many consecutive server
-                          failures.
-                        </div>
-                      </div>
-                    </label>
-
-                    <select
-                      id="failure-threshold"
-                      className="w-full p-2 border border-gray-700 rounded-sm focus:outline-none focus:ring-1 focus:ring-white/30 transition-all duration-300 hover:border-gray-500 text-white text-sm bg-bg-card"
-                      value={form.failureThreshold}
-                      onChange={(e) =>
-                        setForm((f) => ({
-                          ...f,
-                          failureThreshold: Number(e.target.value),
-                        }))
-                      }
-                      required
-                    >
-                      {[...Array(10)].map((_, i) => (
-                        <option key={i + 1} value={i + 1}>
-                          {i + 1}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {formError && (
-                    <div className="mt-3 p-2 bg-red-900/50 border border-red-500/50 text-red-200 rounded-sm text-sm">
-                      {formError}
-                    </div>
-                  )}
-                  <div className="flex justify-end gap-2 mt-6">
-                    <button
-                      type="button"
-                      className="px-4 py-2 bg-red-500 text-white rounded-sm hover:bg-red-700 transition-colors cursor-pointer text-[15px] font-semibold"
-                      onClick={() => setIsDialogOpen(false)}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-4 py-2 bg-white text-black font-medium rounded-sm hover:bg-white/90 transition-colors transform duration-200 text-sm cursor-pointer flex items-center justify-center gap-2"
-                      disabled={isSubmitting}
-                    >
-                      {isSubmitting && (
-                        <svg
-                          className="animate-spin h-5 w-5 text-black"
-                          xmlns="http://www.w3.org/2000/svg"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                        >
-                          <circle
-                            className="opacity-25"
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="4"
-                          ></circle>
-                          <path
-                            className="opacity-75"
-                            fill="currentColor"
-                            d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                          ></path>
-                        </svg>
-                      )}
-                      {isSubmitting ? "Adding..." : "Add Server"}
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
   const pageCount = Math.ceil(items.length / cardsPerPage);
   const startIndex = currentPage * cardsPerPage;
   const visibleItems = items.slice(startIndex, startIndex + cardsPerPage);
+
+  // Clamp current page when the server list shrinks (e.g. after delete)
+  useEffect(() => {
+    if (pageCount > 0 && currentPage >= pageCount) {
+      setCurrentPage(pageCount - 1);
+    }
+  }, [pageCount, currentPage]);
+
+  // Show skeleton during loading
+  if (loading) {
+    return <SectionCardsSkeleton />;
+  }
 
   const nextPage = () => {
     if (currentPage < pageCount - 1) {
@@ -433,442 +408,298 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
 
   return (
     <div className="w-full">
-      {/* Navigation Dots */}
-      <div className="flex justify-center gap-2 mb-4">
-        {Array.from({ length: pageCount }).map((_, index) => (
-          <button
-            key={index}
-            onClick={() => setCurrentPage(index)}
-            className={`w-2 h-2 rounded-full transition-all duration-300 ${
-              currentPage === index
-                ? "bg-emerald-500 w-4"
-                : "bg-white hover:bg-white/50"
-            }`}
-            aria-label={`Go to page ${index + 1}`}
-          />
-        ))}
-      </div>
+      {hasServers ? (
+        <>
+          {/* Navigation Dots */}
+          <div className="flex justify-center gap-2 mb-4">
+            {Array.from({ length: pageCount }).map((_, index) => (
+              <button
+                key={index}
+                onClick={() => setCurrentPage(index)}
+                className={`w-2 h-2 rounded-full transition-all duration-300 ${
+                  currentPage === index
+                    ? "bg-emerald-500 w-4"
+                    : "bg-white hover:bg-white/50"
+                }`}
+                aria-label={`Go to page ${index + 1}`}
+              />
+            ))}
+          </div>
 
-      {/* Cards Carousel */}
-      <div className="relative">
-        <button
-          onClick={prevPage}
-          disabled={currentPage === 0}
-          className={`absolute left-0 top-1/2 -translate-y-1/2 z-10 p-3 -ml-4 sm:-ml-6 text-white rounded-xl transition-all duration-200 ${
-            currentPage === 0
-              ? "opacity-0 cursor-not-allowed"
-              : "bg-black/30 hover:bg-black/50 backdrop-blur-sm hover:scale-110"
-          }`}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            className="transition-transform group-hover:-translate-x-0.5"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-        </button>
-
-        <div className="overflow-hidden">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={currentPage}
-              initial={{ opacity: 0, x: 100 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -100 }}
-              transition={{ duration: 0.3 }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+          {/* Cards Carousel */}
+          <div className="relative">
+            <button
+              onClick={prevPage}
+              disabled={currentPage === 0}
+              className={`absolute left-0 top-1/2 -translate-y-1/2 z-10 p-3 -ml-4 sm:-ml-6 text-white rounded-xl transition-all duration-200 ${
+                currentPage === 0
+                  ? "opacity-0 cursor-not-allowed"
+                  : "bg-black/30 hover:bg-black/50 backdrop-blur-sm hover:scale-110"
+              }`}
             >
-              {visibleItems.map((item, index) =>
-                item.type === "add-new" ? (
-                  <div
-                    key="add-new"
-                    className="rounded-[4px] border-dashed border-2 border-white/20 p-4 sm:p-6 hover:bg-white/2 hover:border-emerald-500/80 transition-all duration-200 cursor-pointer flex flex-col items-center justify-center h-full group"
-                    onClick={() => setIsDialogOpen(true)}
-                  >
-                    <div className="flex flex-col items-center">
-                      <svg
-                        className="w-8 h-8 text-white/40 mb-3 group-hover:text-emerald-500/80 transition-colors"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                className="transition-transform group-hover:-translate-x-0.5"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M15 19l-7-7 7-7"
+                />
+              </svg>
+            </button>
+
+            <div className="overflow-hidden">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={currentPage}
+                  initial={{ opacity: 0, x: 100 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -100 }}
+                  transition={{ duration: 0.3 }}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+                >
+                  {visibleItems.map((item, index) =>
+                    item.type === "add-new" ? (
+                      <div
+                        key="add-new"
+                        className="rounded-[4px] border-dashed border-2 border-white/20 p-4 sm:p-6 hover:bg-white/2 hover:border-emerald-500/80 transition-all duration-200 cursor-pointer flex flex-col items-center justify-center h-full group"
+                        onClick={() => setIsDialogOpen(true)}
                       >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                        />
-                      </svg>
-                      <p className="text-white/40 group-hover:text-emerald-500/80 font-semibold">
-                        Add New Server
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    key={`${item.data.id}-${index}`}
-                    onClick={() => handleCardSelect(item.data.name)}
-                    className={`rounded-[3px] p-4 sm:p-6 transition-all duration-200 group relative cursor-pointer ${
-                      selectedCard === item.data.name
-                        ? item.data.isActive
-                          ? "border-1 border-green-400 bg-green-500/10"
-                          : "border-1 border-red-400 bg-red-500/10"
-                        : "border-white/10 border"
-                    }`}
-                  >
-                    <div className="flex justify-between items-start">
-                      <p className="text-sm font-semibold text-white capitalize hover:text-gray-300 transition-colors">
-                        {item.data.name}
-                      </p>
-                      <span
-                        className={`px-2 py-1 rounded-[2px] text-xs font-medium ${
-                          item.data.isActive
-                            ? "bg-green-500/10 text-green-500"
-                            : "bg-red-500/10 text-red-500"
+                        <div className="flex flex-col items-center">
+                          <svg
+                            className="w-8 h-8 text-white/40 mb-3 group-hover:text-emerald-500/80 transition-colors"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+                            />
+                          </svg>
+                          <p className="text-white/40 group-hover:text-emerald-500/80 font-semibold">
+                            Add New Server
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        key={`${item.data.id}-${index}`}
+                        onClick={() => handleCardSelect(item.data.name)}
+                        className={`rounded-[3px] p-4 sm:p-6 transition-all duration-200 group relative cursor-pointer ${
+                          selectedCard === item.data.name
+                            ? item.data.isActive
+                              ? "border-1 border-green-400 bg-green-500/10"
+                              : "border-1 border-red-400 bg-red-500/10"
+                            : "border-white/10 border"
                         }`}
                       >
-                        {item.data.isActive ? "online" : "offline"}
-                      </span>
-                    </div>
-                    <div className="mt-3">
-                      <p className="text-[15px] font-sm text-white/80 hover:text-blue-400 transition-colors break-all">
-                        {item.data.url}
-                      </p>
-                      <p className="mt-2 text-[13px] font-sm text-gray-400 flex items-center gap-1">
-                        <svg
-                          className="w-4 h-4 mt-[1px] flex-shrink-0"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                          />
-                        </svg>
-                        <span className="truncate">
-                          Last ping:{" "}
-                          {item.data.lastPingedAt
-                            ? format(
-                                new Date(item.data.lastPingedAt),
-                                "yyyy-MM-dd HH:mm:ss",
-                              )
-                            : "Never"}
-                        </span>
-                      </p>
-                      <p className="mt-1 text-[13px] font-sm text-gray-400 flex items-center gap-1">
-                        <svg
-                          className="w-4 h-4 mt-[1px] flex-shrink-0"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M6 4v16m12-16v16M6 8h12M6 16h12"
-                          />
-                        </svg>
-                        <span className="truncate">
-                          Ping interval:{" "}
-                          {formatPingInterval(item.data.pingInterval)}
-                        </span>
-                      </p>
-                      <p className="mt-1 text-[13px] font-sm text-gray-400 flex items-center gap-1">
-                        <svg
-                          width="18px"
-                          height="18px"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          xmlns="http://www.w3.org/2000/svg"
-                        >
-                          <g id="SVGRepo_bgCarrier" stroke-width="0"></g>
-                          <g
-                            id="SVGRepo_tracerCarrier"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          ></g>
-                          <g id="SVGRepo_iconCarrier">
-                            {" "}
-                            <path
-                              d="M8.37032 11.0726L5.41421 14.0287C4.63317 14.8097 4.63316 16.076 5.41421 16.8571L6.95611 18.399C7.73715 19.18 9.00348 19.18 9.78453 18.399L12.7406 15.4429M11.0726 8.37032L14.0287 5.41421C14.8097 4.63317 16.076 4.63316 16.8571 5.41421L18.399 6.95611C19.18 7.73715 19.18 9.00348 18.399 9.78453L15.4429 12.7406M6.64883 6.64883L4.88296 4.88296M19.0992 19.0992L17.3333 17.3333M9.35119 5.87299V4M14.6488 20V18.127M5.87299 9.35119H4M20 14.6488H18.127"
-                              stroke="#99a1af"
-                              stroke-width="2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            ></path>{" "}
-                          </g>
-                        </svg>
+                        <div className="flex justify-between items-start">
+                          <p className="text-sm font-semibold text-white capitalize hover:text-gray-300 transition-colors">
+                            {item.data.name}
+                          </p>
+                          <span
+                            className={`px-2 py-1 rounded-[2px] text-xs font-medium ${
+                              item.data.isActive
+                                ? "bg-green-500/10 text-green-500"
+                                : "bg-red-500/10 text-red-500"
+                            }`}
+                          >
+                            {item.data.isActive ? "online" : "offline"}
+                          </span>
+                        </div>
+                        <div className="mt-3">
+                          <p className="text-[15px] font-sm text-white/80 hover:text-blue-400 transition-colors break-all">
+                            {item.data.url}
+                          </p>
+                          <p className="mt-2 text-[13px] font-sm text-gray-400 flex items-center gap-1">
+                            <svg
+                              className="w-4 h-4 mt-[1px] flex-shrink-0"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                              />
+                            </svg>
+                            <span className="truncate">
+                              Last ping:{" "}
+                              {item.data.lastPingedAt
+                                ? format(
+                                    new Date(item.data.lastPingedAt),
+                                    "yyyy-MM-dd HH:mm:ss",
+                                  )
+                                : "Never"}
+                            </span>
+                          </p>
+                          <p className="mt-1 text-[13px] font-sm text-gray-400 flex items-center gap-1">
+                            <svg
+                              className="w-4 h-4 mt-[1px] flex-shrink-0"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M6 4v16m12-16v16M6 8h12M6 16h12"
+                              />
+                            </svg>
+                            <span className="truncate">
+                              Ping interval:{" "}
+                              {formatPingInterval(item.data.pingInterval)}
+                            </span>
+                          </p>
+                          <p className="mt-1 text-[13px] font-sm text-gray-400 flex items-center gap-1">
+                            <svg
+                              width="18px"
+                              height="18px"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              xmlns="http://www.w3.org/2000/svg"
+                            >
+                              <g id="SVGRepo_bgCarrier" stroke-width="0"></g>
+                              <g
+                                id="SVGRepo_tracerCarrier"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              ></g>
+                              <g id="SVGRepo_iconCarrier">
+                                {" "}
+                                <path
+                                  d="M8.37032 11.0726L5.41421 14.0287C4.63317 14.8097 4.63316 16.076 5.41421 16.8571L6.95611 18.399C7.73715 19.18 9.00348 19.18 9.78453 18.399L12.7406 15.4429M11.0726 8.37032L14.0287 5.41421C14.8097 4.63317 16.076 4.63316 16.8571 5.41421L18.399 6.95611C19.18 7.73715 19.18 9.00348 18.399 9.78453L15.4429 12.7406M6.64883 6.64883L4.88296 4.88296M19.0992 19.0992L17.3333 17.3333M9.35119 5.87299V4M14.6488 20V18.127M5.87299 9.35119H4M20 14.6488H18.127"
+                                  stroke="#99a1af"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                ></path>{" "}
+                              </g>
+                            </svg>
 
-                        <span className="truncate">
-                          Failure Threshold: {item.data.failureThreshold}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg">
-                      <button
-                        className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-[2px] cursor-pointer hover:bg-blue-700 transition-colors"
-                        onClick={() => {
-                          setServerToModify(item.data);
-                          setModifyForm({
-                            name: item.data.name,
-                            url: item.data.url,
-                            pingInterval: item.data.pingInterval,
-                            failureThreshold: item.data.failureThreshold,
-                          });
-                          setShowModifyDialog(true);
-                        }}
-                      >
-                        Modify
-                      </button>
-                      <button
-                        className="px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-[2px] cursor-pointer hover:bg-red-700 transition-colors"
-                        onClick={() => {
-                          setServerToDelete(item.data);
-                          setShowDeleteConfirm(true);
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ),
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        <button
-          onClick={nextPage}
-          disabled={currentPage === pageCount - 1}
-          className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 p-3 -mr-4 sm:-mr-6 text-white rounded-xl transition-all duration-200 ${
-            currentPage === pageCount - 1
-              ? "opacity-0 cursor-not-allowed"
-              : "bg-black/30 hover:bg-black/50 backdrop-blur-sm hover:scale-110"
-          }`}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            className="transition-transform group-hover:translate-x-0.5"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M9 5l7 7-7 7"
-            />
-          </svg>
-        </button>
-      </div>
-      {/* Add New Server Dialog */}
-      {isDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 shadow-lg rounded-sm min-h-[400px] backdrop-blur-sm">
-          {/* lassName="bg-bg-panel border border-red-700 rounded-lg p-0 w-full max-w-md shadow-lg" */}
-          <div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setFormError("");
-                setIsSubmitting(true);
-                const result = await addServer(form);
-                if (result.success) {
-                  setIsDialogOpen(false);
-                  setForm({
-                    name: "",
-                    url: "",
-                    pingInterval: 60,
-                    failureThreshold: 3,
-                  });
-                  refetchServers();
-                  setIsSubmitting(false);
-                } else {
-                  setFormError(
-                    result.error || "Failed to add server. Please try again.",
-                  );
-                  setIsSubmitting(false);
-                }
-              }}
-              className="bg-bg-dark p-6 border border-gray-700 shadow-lg rounded-[4px] min-h-[400px]"
-            >
-              <div className="mb-4">
-                <h2 className="text-xl font-semibold bg-clip-text text-transparent text-white">
-                  Add New Server
-                </h2>
-                <p className="text-sm text-white/60">
-                  Enter the details to add a new server to your dashboard
-                </p>
-              </div>
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <label
-                    className="text-sm font-sm text-white"
-                    htmlFor="server-name"
-                  >
-                    Server Name
-                  </label>
-                  <input
-                    id="server-name"
-                    type="text"
-                    className="w-full p-2 bg-transparent border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm"
-                    value={form.name}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, name: e.target.value }))
-                    }
-                    placeholder="My Server"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label
-                    className="text-sm font-sm text-white"
-                    htmlFor="server-url"
-                  >
-                    URL
-                  </label>
-                  <input
-                    id="server-url"
-                    type="url"
-                    className="w-full p-2 bg-transparent border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm"
-                    value={form.url}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, url: e.target.value }))
-                    }
-                    placeholder="https://example.com"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label
-                    className="text-sm font-sm text-white"
-                    htmlFor="ping-interval"
-                  >
-                    Ping Interval (seconds)
-                    <span className="text-xs ml-1 text-gray-400">
-                      (Minimum: 5 minutes / 300 seconds)
-                    </span>
-                  </label>
-                  <input
-                    id="ping-interval"
-                    type="number"
-                    min={300}
-                    onKeyDown={(e) => {
-                      // Prevent typing negative numbers
-                      if (e.key === "-" || e.key === "e") {
-                        e.preventDefault();
-                      }
-                    }}
-                    onChange={(e) => {
-                      const value = Number(e.target.value);
-                      setForm((f) => ({
-                        ...f,
-                        pingInterval: value < 300 ? 300 : value,
-                      }));
-                    }}
-                    className="w-full p-2 bg-transparent border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm"
-                    value={form.pingInterval}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label
-                    className="text-sm font-sm text-white flex items-center gap-1"
-                    htmlFor="failure-threshold"
-                  >
-                    Failure Threshold
-                    <div className="relative group cursor-pointer mb-1">
-                      <span className="text-white font-bold border-[1px] py-[1px] px-[6px] rounded-full text-[10px]">
-                        !
-                      </span>
-                      <div className="absolute z-10 hidden group-hover:block w-56 p-2 bg-gray-800 text-white text-xs rounded shadow-lg top-full left-1/2 -translate-x-1/2 mt-1">
-                        Alerts you after this many consecutive server failures.
+                            <span className="truncate">
+                              Failure Threshold: {item.data.failureThreshold}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg">
+                          <button
+                            className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-[2px] cursor-pointer hover:bg-blue-700 transition-colors"
+                            onClick={() => {
+                              setServerToModify(item.data);
+                              setModifyForm({
+                                name: item.data.name,
+                                url: item.data.url,
+                                pingInterval: item.data.pingInterval,
+                                failureThreshold: item.data.failureThreshold,
+                              });
+                              setShowModifyDialog(true);
+                            }}
+                          >
+                            Modify
+                          </button>
+                          <button
+                            className="px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-[2px] cursor-pointer hover:bg-red-700 transition-colors"
+                            onClick={() => {
+                              setServerToDelete(item.data);
+                              setShowDeleteConfirm(true);
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  </label>
-                  <select
-                    id="failure-threshold"
-                    className="w-full p-2 border border-gray-700 rounded-[2px] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all duration-300 hover:border-emerald-400 text-white text-sm bg-bg-dark"
-                    value={form.failureThreshold}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        failureThreshold: Number(e.target.value),
-                      }))
-                    }
-                    required
-                  >
-                    {[...Array(10)].map((_, i) => (
-                      <option key={i + 1} value={i + 1}>
-                        {i + 1}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {formError && (
-                  <div className="mt-3 p-2 bg-red-900/50 border border-red-500/50 text-red-200 rounded-sm text-sm">
-                    {formError}
-                  </div>
-                )}
-                <div className="flex justify-center gap-2 mt-6">
-                  <button
-                    type="button"
-                    className="px-4 py-2 bg-white cursor-pointer text-black rounded-[2px] text-[15px] font-semibold"
-                    onClick={() => setIsDialogOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-emerald-500 text-black font-medium rounded-[2px] hover:bg-emerald-600 transition-colors transform duration-200 text-sm cursor-pointer flex items-center justify-center gap-2 "
-                    disabled={isSubmitting}
-                  >
-                    {isSubmitting && (
-                      <svg
-                        className="animate-spin h-5 w-5 text-black"
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                      >
-                        <circle
-                          className="opacity-25"
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="4"
-                        ></circle>
-                        <path
-                          className="opacity-75"
-                          fill="currentColor"
-                          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                        ></path>
-                      </svg>
-                    )}
-                    <span className="font-semibold">
-                    {isSubmitting ? "Adding..." : "Add Server"}
-                    </span>
-                  </button>
-                </div>
+                    ),
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            <button
+              onClick={nextPage}
+              disabled={currentPage === pageCount - 1}
+              className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 p-3 -mr-4 sm:-mr-6 text-white rounded-xl transition-all duration-200 ${
+                currentPage === pageCount - 1
+                  ? "opacity-0 cursor-not-allowed"
+                  : "bg-black/30 hover:bg-black/50 backdrop-blur-sm hover:scale-110"
+              }`}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                className="transition-transform group-hover:translate-x-0.5"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDialogOpen(true);
+            }}
+            className="relative flex flex-col items-center justify-center p-6 rounded-lg border border-dashed border-gray-700 bg-black/20 cursor-pointer hover:border-gray-600 transition-colors group"
+          >
+            <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-purple-500/5 to-blue-500/5 rounded-lg opacity-50 group-hover:opacity-75 transition-opacity" />
+            <div className="relative flex flex-col items-center gap-2">
+              <div className="p-2 rounded-full bg-white/5 group-hover:bg-white/10 transition-colors">
+                <svg
+                  className="w-6 h-6 text-gray-400 group-hover:text-gray-300"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+                  />
+                </svg>
               </div>
-            </form>
+              <span className="text-sm font-medium text-gray-400 group-hover:text-gray-300">
+                Add your first server
+              </span>
+              <p className="text-xs text-center text-gray-500 group-hover:text-gray-400">
+                Get started by adding a server to monitor
+              </p>
+            </div>
           </div>
         </div>
       )}
+
+      {/* Shared dialogs */}
+      <AddServerDialog
+        open={isDialogOpen}
+        onClose={() => setIsDialogOpen(false)}
+        addServer={addServer}
+        refetchServers={refetchServers}
+      />
+
       {/* Delete Confirmation Dialog */}
       {showDeleteConfirm && serverToDelete && (
         <div
@@ -905,7 +736,6 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
                     setShowDeleteConfirm(false);
                     setServerToDelete(null);
                     refetchServers();
-                    // Set a new selected server after deletion
                     setTimeout(() => {
                       const remainingServers = servers.filter(
                         (s) => s.id !== serverToDelete.id,
@@ -960,6 +790,7 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
           </div>
         </div>
       )}
+
       {/* Modify Server Dialog */}
       {showModifyDialog && serverToModify && (
         <div
@@ -1005,7 +836,6 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
                 />
               </div>
               <div className="text-left">
-                {" "}
                 <label className="block text-white/80 mb-1 text-sm">
                   Ping Interval (seconds)
                   <span className="text-xs ml-1 text-gray-400">
@@ -1023,11 +853,16 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
                     }
                   }}
                   onChange={(e) => {
-                    const value = Number(e.target.value);
                     setModifyForm((f) => ({
                       ...f,
-                      pingInterval: value < 300 ? 300 : value,
+                      pingInterval: Number(e.target.value),
                     }));
+                  }}
+                  onBlur={(e) => {
+                    const value = Number(e.target.value);
+                    if (Number.isNaN(value) || value < 300) {
+                      setModifyForm((f) => ({ ...f, pingInterval: 300 }));
+                    }
                   }}
                   required
                 />
@@ -1035,7 +870,7 @@ export const SectionCards: React.FC<SectionCardsProps> = ({
               <div className="text-left">
                 <label
                   className="text-sm font-sm text-white flex items-center gap-1"
-                  htmlFor="failure-threshold"
+                  htmlFor="modify-failure-threshold"
                 >
                   Failure Threshold
                   <div className="relative group cursor-pointer mb-1">

@@ -1,13 +1,5 @@
 import { atom } from "recoil";
 
-interface AlertSettings {
-  id: string;
-  serverId: string;
-  emailNotifications: boolean;
-  failureThreshold: number;
-  responseTimeThreshold: number | null;
-}
-
 interface PingHistory {
   id: string;
   serverId: string;
@@ -32,13 +24,13 @@ export interface ServerBasic {
   description: string | null;
   isActive: boolean;
   pingInterval: number;
+  failureThreshold: number;
   createdAt: string;
   updatedAt: string;
   lastPingedAt: string | null;
 }
 
 export interface ServerDetailed extends ServerBasic {
-  alertSettings?: AlertSettings;
   pingHistory?: PingHistory[];
   pingStats: PingStats;
 }

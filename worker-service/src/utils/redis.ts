@@ -4,7 +4,7 @@ export const redisConnection = {
     port: parseInt(process.env.REDIS_PORT || '6379'),
     username: process.env.REDIS_USERNAME,
     password: process.env.REDIS_PASSWORD,
-    maxRetriesPerRequest: 3,
+    maxRetriesPerRequest: null, // BullMQ requires null for blocking commands
     retryStrategy: (times: number) => {
         const delay = Math.min(times * 1000, 5000);
         return delay;

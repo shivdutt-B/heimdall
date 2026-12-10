@@ -1,13 +1,9 @@
-import * as dotenv from 'dotenv';
+import 'dotenv/config';
 import { initializeQueue, closeQueue } from './utils/queue';
 import { scaleWorkers } from './utils/scaler';
 import { listRunningWorkers, isWorkerRunning, stopWorker } from './utils/docker';
 
-// Load environment variables
-dotenv.config()
-dotenv.config({ path: '.env.worker-service' }); 
-
-const SCALE_CHECK_INTERVAL = process.env.SCALE_CHECK_INTERVAL || '30000';
+const SCALE_CHECK_INTERVAL = process.env.SCALE_CHECK_INTERVAL || '60000';
 
 const startScalingService = async () => {
     await scaleWorkers();
@@ -40,10 +36,9 @@ process.on('unhandledRejection', async (reason, p) => {
 });
 
 (async () => {
-    for (let i = 0; i < 5; i++) {
-        if (await initializeQueue()) return startScalingService();
-        const delay = Math.min(i * 5000, 30000);
-        await new Promise(res => setTimeout(res, delay));
+    if (!(await initializeQueue())) {
+        console.error('Failed to initialize queue');
+        process.exit(1);
     }
-    process.exit(1);
+    await startScalingService();
 })();

@@ -7,7 +7,6 @@ import { serverDetailsAtom } from "../../store/serverAtoms";
 interface Props {
   className?: string;
   serverId: string | null;
-  statusFilter: "all" | "success" | "fail";
   pings: PingData[];
   loading: boolean;
   hasServers?: boolean;
@@ -33,7 +32,6 @@ const ITEMS_PER_PAGE = 10;
 export const DataTable: React.FC<Props> = ({
   className,
   serverId,
-  statusFilter,
   pings,
   loading,
   hasServers = true,
@@ -50,17 +48,8 @@ export const DataTable: React.FC<Props> = ({
     pingStats = serverDetails[serverId].pingStats;
   }
 
-  // Filter pings based on status
-  const filteredPings = pings.filter((ping) => {
-    if (statusFilter === "all") return true;
-    if (statusFilter === "success") return ping.status === true;
-    if (statusFilter === "fail") return ping.status === false;
-    return true;
-  });
-
   const totalPages = Math.ceil(totalPings / ITEMS_PER_PAGE) || 1;
-  // Remove frontend slicing: just use filteredPings
-  const currentItems = filteredPings;
+  const currentItems = pings;
 
   if (loading && !pings.length) {
     return <DataTableSkeleton className={className} />;
@@ -83,10 +72,6 @@ export const DataTable: React.FC<Props> = ({
     return <EmptyState message="Select a server to view ping history" />;
   }
 
-  if (filteredPings.length === 0) {
-    return <EmptyState message="No ping data available for the selected filter." />;
-  }
-
   if (error) {
     return (
       <div className={`rounded-md border border-red-700 bg-red-950/80 p-6 text-center ${className}`}>
@@ -101,6 +86,10 @@ export const DataTable: React.FC<Props> = ({
         )}
       </div>
     );
+  }
+
+  if (pings.length === 0) {
+    return <EmptyState message="No ping data available." />;
   }
 
   return (

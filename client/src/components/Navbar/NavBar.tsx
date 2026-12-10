@@ -233,6 +233,7 @@ const NavBar: React.FC = () => {
                 className="px-4 py-2 bg-red-600 text-white rounded-[2px] hover:bg-red-700 font-semibold text-sm cursor-pointer"
                 onClick={() => {
                   localStorage.removeItem("token");
+                  localStorage.removeItem("user");
                   resetAuth();
                   resetServers();
                   resetServerDetails();

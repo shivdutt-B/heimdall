@@ -240,17 +240,30 @@ exports.deleteServer = async (req, res) => {
  */
 exports.getServerPings = async (req, res) => {
   try {
-    const { id, page = 1, limit = 10 } = req.query;
+    const { id, page = 1, limit = 10, days } = req.query;
     const pageNum = parseInt(page) || 1;
     const limitNum = parseInt(limit) || 10;
+    const daysNum = parseInt(days);
     if (!id) {
       return res.status(400).json({ message: "Invalid parameters" });
     }
+    // Ensure the server belongs to the authenticated user
+    const server = await prisma.server.findFirst({
+      where: { id, userId: req.user.id },
+      select: { id: true },
+    });
+    if (!server) {
+      return res.status(404).json({ message: "Server not found" });
+    }
+    const where = { serverId: id };
+    if (!Number.isNaN(daysNum)) {
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - daysNum);
+      where.timestamp = { gte: startDate };
+    }
     // Get server pings, paginated, most recent first
     const pings = await prisma.pingHistory.findMany({
-      where: {
-        serverId: id,
-      },
+      where,
       orderBy: {
         timestamp: "desc",
       },
@@ -258,11 +271,7 @@ exports.getServerPings = async (req, res) => {
       take: limitNum,
     });
     // Calculate total pings for pagination
-    const totalPings = await prisma.pingHistory.count({
-      where: {
-        serverId: id,
-      },
-    });
+    const totalPings = await prisma.pingHistory.count({ where });
     res.json({
       pings,
       totalPings,
@@ -286,6 +295,14 @@ exports.getMemoryHistory = async (req, res) => {
     const daysNum = parseInt(days);
     if (!id || !days || isNaN(daysNum)) {
       return res.status(400).json({ message: "Invalid parameters" });
+    }
+    // Ensure the server belongs to the authenticated user
+    const server = await prisma.server.findFirst({
+      where: { id, userId: req.user.id },
+      select: { id: true },
+    });
+    if (!server) {
+      return res.status(404).json({ message: "Server not found" });
     }
     // Calculate the date range
     const endDate = new Date();

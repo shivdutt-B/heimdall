@@ -93,7 +93,8 @@ export async function handlePing(job: Job<PingJob>) {
             prisma.$executeRaw`DELETE FROM alerts WHERE server_id = ${serverId}`
         ]);
 
-    } catch (error: any) {
+    } catch (error: unknown) {
+        const statusCode = axios.isAxiosError(error) ? error.response?.status : null;
         // Use transaction for failure handling
         const updatedServer = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
             // Get current server state with alert
@@ -115,8 +116,8 @@ export async function handlePing(job: Job<PingJob>) {
             }
 
             const newFailureCount = currentServer.consecutiveFailures + 1;
-            // Check if we need to create an alert (failures = threshold + 1 and no existing alert)
-            const shouldCreateAlert = newFailureCount === currentServer.failureThreshold + 1 && !currentServer.alert;
+            // Create an alert once failures reach the threshold
+            const shouldCreateAlert = newFailureCount >= currentServer.failureThreshold && !currentServer.alert;
 
             // Update server status and increment failures
             const updatedServer = await tx.server.update({
@@ -136,7 +137,7 @@ export async function handlePing(job: Job<PingJob>) {
                 data: {
                     serverId,
                     status: false,
-                    statusCode: error.response?.status || null,
+                    statusCode,
                     timestamp: new Date()
                 }
             });

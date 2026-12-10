@@ -67,7 +67,7 @@ export const ChartAreaInteractive: React.FC<Props> = ({
       <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
         <div className="flex items-center gap-2">
           <div className="w-3 h-3 rounded-full bg-blue-500/50"></div>
-          <span className="text-xs sm:text-sm font-xm text-white/60">
+          <span className="text-xs sm:text-sm font-medium text-white/60">
             RSS Memory
           </span>
         </div>

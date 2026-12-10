@@ -42,7 +42,7 @@ function HomeHero() {
             Total Pings
           </span>
         ) : (
-          <>{`${(stats.totalPings.toLocaleString() || 1500000)} Total Pings`}</>
+          <>{`${(stats.totalPings.toLocaleString() || (2700000).toLocaleString())} Total Pings`}</>
         )}
       </div>
 
@@ -96,7 +96,7 @@ function HomeHero() {
             Pings / Day
           </span>
         ) : (
-          <>{`${shortenNumber(stats.pingsPerDay || 7600)} Pings / Day`}</>
+          <>{`${shortenNumber(stats.pingsPerDay || 7500)} Pings / Day`}</>
         )}
       </div>
 

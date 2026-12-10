@@ -1,12 +1,9 @@
-import * as dotenv from 'dotenv';
+import 'dotenv/config';
+import express from 'express';
+import heimdall from 'heimdall-nodejs-sdk';
 import { prisma } from './utils/db';
 import { pingQueue, queueEvents } from './utils/queue';
 import { findServersToDispatch } from './utils/dispatcher';
-
-const express = require('express');
-const heimdall = require('heimdall-nodejs-sdk'); 
-
-dotenv.config()
 
 // Get dispatch interval from env or default to 60 seconds
 const DISPATCH_INTERVAL = parseInt(process.env.DISPATCH_INTERVAL || '60000'); 
