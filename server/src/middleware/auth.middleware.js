@@ -5,39 +5,35 @@ const prisma = require("../utils/prisma");
  * Authentication middleware to verify JWT tokens
  */
 const authMiddleware = async (req, res, next) => {
+  const token = req.header("x-auth-token");
+  if (!token) {
+    return res.status(401).json({ message: "No token, authorization denied" });
+  }
+
+  let decoded;
   try {
-    // Get token from header
-    const token = req.header("x-auth-token");
-
-    // Check if no token
-    if (!token) {
-      return res
-        .status(401)
-        .json({ message: "No token, authorization denied" });
-    }
-
-    // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+    decoded = jwt.verify(token, process.env.JWT_SECRET, {
       algorithms: ["HS256"],
     });
+  } catch (err) {
+    return res.status(401).json({ message: "Token is not valid" });
+  }
 
-    // Add user to request
+  try {
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
       select: { id: true, email: true, name: true },
     });
 
     if (!user) {
-      return res
-        .status(401)
-        .json({ message: "User not found, authorization denied" });
+      return res.status(401).json({ message: "User not found, authorization denied" });
     }
 
     req.user = user;
     next();
   } catch (err) {
     console.error("Auth middleware error:", err.message);
-    return res.status(401).json({ message: "Token is not valid" });
+    return res.status(500).json({ message: "Server error" });
   }
 };
 

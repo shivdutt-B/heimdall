@@ -43,7 +43,6 @@ export const useSignIn = () => {
       // Update auth state
       setAuth({
         user,
-        token,
         loading: false,
         error: null,
       });

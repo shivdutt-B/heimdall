@@ -86,21 +86,15 @@ export const ChartAreaInteractive: React.FC<Props> = ({
             min="1"
             max="365"
             value={daysInput}
-            onChange={(e) => {
-              const value = e.target.value;
-              if (parseInt(value) > 0 && parseInt(value) <= 365) {
-                setDaysInput(value);
-              }
-            }}
+            onChange={(e) => setDaysInput(e.target.value)}
             className="w-auto min-w-0 max-w-[60px] px-2 py-1 text-xs sm:text-sm font-medium text-white/90 bg-transparent rounded-[2px] border border-gray-700 focus:outline-none overflow-hidden text-ellipsis"
           />
           <span className="text-xs sm:text-sm font-normal text-white/60">Days</span>
           <button
             onClick={() => {
               const days = parseInt(daysInput);
-              if (days > 0 && days <= 365) {
-                setSelectedDays(days);
-              }
+              if (Number.isNaN(days)) return;
+              setSelectedDays(Math.min(Math.max(days, 1), 365));
             }}
             className="px-3 py-1 text-xs sm:text-sm font-normal text-white/90 bg-blue-500 rounded-[2px] transition-colors cursor-pointer"
           >

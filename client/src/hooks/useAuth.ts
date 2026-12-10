@@ -14,7 +14,6 @@ export const useAuth = () => {
     if (!token) {
       setAuth({
         user: null,
-        token: null,
         loading: false,
         error: null,
       });
@@ -40,7 +39,6 @@ export const useAuth = () => {
             name: data.name,
             email: data.email,
           },
-          token,
           loading: false,
           error: null,
         });
@@ -49,7 +47,6 @@ export const useAuth = () => {
 
         setAuth({
           user: null,
-          token: null,
           loading: false,
           error: err instanceof Error ? err.message : "Authentication failed",
         });

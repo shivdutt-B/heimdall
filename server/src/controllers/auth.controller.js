@@ -3,6 +3,9 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { validationResult } = require("express-validator");
 
+// Dummy hash so a login for a non-existent email costs the same as a wrong password
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("dummy-password", 10);
+
 /**
  * Register a new user
  * @route POST /api/auth/register
@@ -22,7 +25,7 @@ exports.register = async (req, res) => {
     });
 
     if (user) {
-      return res.status(400).json({ message: "User already exists" });
+      return res.status(400).json({ message: "Unable to create account" });
     }
 
     // Hash password
@@ -39,25 +42,18 @@ exports.register = async (req, res) => {
     });
 
     // Create JWT
-    const payload = {
-      userId: user.id,
-    };
-
-    jwt.sign(
-      payload,
+    const token = jwt.sign(
+      { userId: user.id },
       process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN },
-      (err, token) => {
-        if (err) throw err;
-        res.status(201).json({
-          token,
-          user: {
-            name: user.name,
-            email: user.email,
-          },
-        });
-      }
+      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
     );
+    res.status(201).json({
+      token,
+      user: {
+        name: user.name,
+        email: user.email,
+      },
+    });
   } catch (err) {
     console.error("Register error:", err.message);
     res.status(500).send("Server error");
@@ -83,6 +79,8 @@ exports.login = async (req, res) => {
     });
 
     if (!user) {
+      // Run a dummy compare so missing emails cost the same as wrong passwords
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
@@ -94,25 +92,18 @@ exports.login = async (req, res) => {
     }
 
     // Create JWT
-    const payload = {
-      userId: user.id,
-    };
-
-    jwt.sign(
-      payload,
+    const token = jwt.sign(
+      { userId: user.id },
       process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN },
-      (err, token) => {
-        if (err) throw err;
-        res.json({
-          token,
-          user: {
-            name: user.name,
-            email: user.email,
-          },
-        });
-      }
+      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
     );
+    res.json({
+      token,
+      user: {
+        name: user.name,
+        email: user.email,
+      },
+    });
   } catch (err) {
     console.error("Login error:", err.message);
     res.status(500).send("Server error");
