@@ -8,9 +8,19 @@ import { toZonedTime } from "date-fns-tz";
  * @param {Date} date - The date to format.
  * @returns {string} - The formatted date string in IST.
  */
-function formatIST(date: Date): string {
-  const istTime = toZonedTime(date, "Asia/Kolkata");
-  return format(istTime, "yyyy-MM-dd HH:mm:ss");
+function formatTime(date: Date): string {
+  const tz = process.env.ALERT_TIMEZONE || "Asia/Kolkata";
+  const zonedTime = toZonedTime(date, tz);
+  return format(zonedTime, "yyyy-MM-dd HH:mm:ss");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
 }
 
 /**
@@ -102,7 +112,7 @@ export async function sendImmediateAlert(server: Server, user: User) {
         line-height:1.9;
       ">
         Your server
-        <strong>${server.name}</strong>
+        <strong>${escapeHtml(server.name)}</strong>
         failed to respond after
         <strong>${server.failureThreshold}</strong>
         consecutive monitoring attempts.
@@ -160,7 +170,7 @@ export async function sendImmediateAlert(server: Server, user: User) {
             font-size:14px;
             line-height:1.8;
           ">
-            ${server.name}
+            ${escapeHtml(server.name)}
           </td>
         </tr>
 
@@ -185,7 +195,7 @@ export async function sendImmediateAlert(server: Server, user: User) {
             line-height:1.8;
             word-break:break-word;
           ">
-            ${server.url}
+            ${escapeHtml(server.url)}
           </td>
         </tr>
 
@@ -211,7 +221,7 @@ export async function sendImmediateAlert(server: Server, user: User) {
           ">
             ${
               server.lastPingedAt
-                ? formatIST(new Date(server.lastPingedAt))
+                ? formatTime(new Date(server.lastPingedAt))
                 : "Unknown"
             }
           </td>
@@ -411,7 +421,7 @@ export async function sendRecurringAlert(
         line-height:1.8;
       ">
         Your server
-        <strong>${server.name}</strong>
+        <strong>${escapeHtml(server.name)}</strong>
         failed to respond after
         <strong>${server.failureThreshold}</strong>
         consecutive monitoring attempts.
@@ -467,7 +477,7 @@ export async function sendRecurringAlert(
             font-size:14px;
             line-height:1.7;
           ">
-            ${server.name}
+            ${escapeHtml(server.name)}
           </td>
         </tr>
 
@@ -492,7 +502,7 @@ export async function sendRecurringAlert(
             line-height:1.7;
             word-break:break-word;
           ">
-            ${server.url}
+            ${escapeHtml(server.url)}
           </td>
         </tr>
 
@@ -518,7 +528,7 @@ export async function sendRecurringAlert(
           ">
             ${
               server.lastPingedAt
-                ? formatIST(new Date(server.lastPingedAt))
+                ? formatTime(new Date(server.lastPingedAt))
                 : "Unknown"
             }
           </td>

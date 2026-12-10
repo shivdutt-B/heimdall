@@ -1,8 +1,6 @@
-import * as dotenv from 'dotenv';
+import 'dotenv/config';
 import { prisma } from './utils/db';
 import { checkForNewFailures, checkForRecurringAlerts } from './utils/alerts';
-
-dotenv.config()
 
 /**
  * Constants from environment variables 

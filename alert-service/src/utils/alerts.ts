@@ -45,8 +45,8 @@ export async function checkForNewFailures() {
 
         // Process each failed server that has hit its threshold
         for (const server of failedServers) {
-            // Only send alert if consecutive failures equals threshold and not alerted yet
-            if (server.consecutiveFailures === server.failureThreshold) {
+            // Only send alert once failures reach the threshold and not alerted yet
+            if (server.consecutiveFailures >= server.failureThreshold) {
                 try {
                     // Send immediate alert email only
                     await sendImmediateAlert(server, server.user);
@@ -91,16 +91,6 @@ export async function checkForRecurringAlerts() {
             try {
                 const { server } = alert;
                 if (!server || !server.user) continue;
-
-                // Verify alert still exists and get latest data
-                const alertStillExists = await prisma.alert.findUnique({
-                    where: { id: alert.id }
-                });
-
-                if (!alertStillExists) {
-                    console.log(`Alert ${alert.id} no longer exists, skipping`);
-                    continue;
-                }
 
                 // Calculate downtime since alert was created
                 const downtime = formatDowntime(alert.createdAt);
