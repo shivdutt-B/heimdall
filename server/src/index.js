@@ -44,28 +44,30 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Start server
-const PORT = process.env.PORT || 5000;
-const server = app.listen(PORT, async () => {
-  console.log(`Server running on port ${PORT}`);
-});
-
-// Handle shutdown gracefully
-const shutdown = async () => {
-  console.log("Shutting down server...");
-
-  // Disconnect from Prisma
-  await prisma.$disconnect();
-  console.log("Prisma client disconnected");
-
-  // Close the server
-  server.close(() => {
-    console.log("Server closed");
-    process.exit(0);
+if (require.main === module) {
+  // Start server
+  const PORT = process.env.PORT || 5000;
+  const server = app.listen(PORT, async () => {
+    console.log(`Server running on port ${PORT}`);
   });
-};
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+  // Handle shutdown gracefully
+  const shutdown = async () => {
+    console.log("Shutting down server...");
+
+    // Disconnect from Prisma
+    await prisma.$disconnect();
+    console.log("Prisma client disconnected");
+
+    // Close the server
+    server.close(() => {
+      console.log("Server closed");
+      process.exit(0);
+    });
+  };
+
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}
 
 module.exports = app;
